@@ -5,7 +5,8 @@ each item in site.posts.data
 mixin postUI(posts)
   each article , index in page.posts.data
     - let link = article.link || article.path
-    div(class = (index === 0 ? 'recent-post-item lastestpost-item' : 'recent-post-item') onclick=`pjax.loadUrl('${url_for(link)}')`)
+    - let postUrl = url_for(link)
+    div(class = (index === 0 ? 'recent-post-item lastestpost-item' : 'recent-post-item') onclick=`if (event.target.closest('a')) return; window.pjax ? window.pjax.loadUrl(${JSON.stringify(postUrl)}) : window.location.assign(${JSON.stringify(postUrl)})`)
       -
         let title = article.title || _p('no_title')
         const position = theme.cover.position

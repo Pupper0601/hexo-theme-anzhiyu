@@ -26,11 +26,27 @@ block content
             - let data_type_update = theme.post_meta.post.date_type === 'updated'
             - let date_type = data_type_update ? 'updated' : 'date'
             time(itemprop="dateCreated datePublished" datetime=date_xml(page[date_type]) title=date_title + ' ' + full_date(page[date_type]))=date(page[date_type], config.date_format)
-      
+
       if page.summary && theme.ai_summary.enable 
         include includes/post/post-summary.pug
 
+      if page.abbrlink
+        .article-audio-player(aria-label='文章音频播放器')
+          .article-audio-title
+            i.fa-solid.fa-headphones(aria-hidden='true')
+            span 听文章
+          audio.article-audio-media(controls preload='none' src=url_for('/audio/posts/' + page.abbrlink + '.mp3') aria-label='文章音频')
+          label.article-audio-rate-label(for='article-audio-rate') 语速
+          select#article-audio-rate.article-audio-rate(aria-label='播放语速')
+            option(value='0.9') 0.9×
+            option(value='1' selected) 1×
+            option(value='1.1') 1.1×
+            option(value='1.25') 1.25×
+          span.article-audio-status(role='status' aria-live='polite')
+
       !=page.content
+
+    script(src=url_for('/js/article-reader.js') data-pjax)
 
     include includes/post/post-copyright.pug
 
@@ -46,4 +62,3 @@ block content
     if page.comments !== false && theme.comments && theme.comments.use
       - var commentsJsLoad = true
       !=partial('includes/third-party/comments/index', {}, {cache: true})
-      

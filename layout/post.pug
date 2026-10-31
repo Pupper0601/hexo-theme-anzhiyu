@@ -30,21 +30,33 @@ block content
       if page.summary && theme.ai_summary.enable 
         include includes/post/post-summary.pug
 
-      if page.abbrlink
-        .article-audio-player(aria-label='文章音频播放器')
-          .article-audio-title
+      !=page.content
+
+    if page.abbrlink
+      .article-audio-dock
+        button.article-audio-trigger(type='button' title='朗读设置' aria-label='打开朗读设置' aria-controls='article-audio-panel' aria-expanded='false')
+          i.fa-solid.fa-headphones(aria-hidden='true')
+        section#article-audio-panel.article-audio-panel(aria-label='文章朗读' hidden)
+          .article-audio-heading
             i.fa-solid.fa-headphones(aria-hidden='true')
             span 听文章
-          audio.article-audio-media(controls preload='none' src=url_for('/audio/posts/' + page.abbrlink + '.mp3') aria-label='文章音频')
-          label.article-audio-rate-label(for='article-audio-rate') 语速
-          select#article-audio-rate.article-audio-rate(aria-label='播放语速')
-            option(value='0.9') 0.9×
-            option(value='1' selected) 1×
-            option(value='1.1') 1.1×
-            option(value='1.25') 1.25×
+            button.article-audio-close(type='button' title='关闭播放器' aria-label='关闭播放器')
+              i.fa-solid.fa-xmark(aria-hidden='true')
+          audio.article-audio-media(controls preload='none' src=url_for('/audio/posts/' + page.abbrlink + '.mp3') data-female-src=url_for('/audio/posts/' + page.abbrlink + '.mp3') data-male-src=url_for('/audio/posts/' + page.abbrlink + '-male.mp3') data-female-chapters-src=url_for('/audio/posts/' + page.abbrlink + '.chapters.json') data-male-chapters-src=url_for('/audio/posts/' + page.abbrlink + '-male.chapters.json') aria-label='文章音频')
+          .article-audio-options
+            label.article-audio-field(for='article-audio-voice')
+              span 音色
+              select#article-audio-voice.article-audio-voice
+                option(value='female' selected) 女声
+                option(value='male') 男声
+            label.article-audio-field(for='article-audio-rate')
+              span 语速
+              select#article-audio-rate.article-audio-rate
+                option(value='0.9') 0.9×
+                option(value='1' selected) 1×
+                option(value='1.1') 1.1×
+                option(value='1.25') 1.25×
           span.article-audio-status(role='status' aria-live='polite')
-
-      !=page.content
 
     script(src=url_for('/js/article-reader.js') data-pjax)
 

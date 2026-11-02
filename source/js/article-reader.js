@@ -34,7 +34,7 @@
 				currentOffset: 0,
 				startedAt: 0,
 				completed: false,
-				suppressEnd: false
+			audioDecodeChain: Promise.resolve()
 			});
 		}
 		return states.get(currentDock);
@@ -151,10 +151,10 @@
 	const rateFor = (currentDock) => Number(currentDock.querySelector('.article-audio-rate')?.value || 1);
 	const stopCurrentAudio = (state) => {
 		if (!state.currentSource) return;
-		state.suppressEnd = true;
-		try { state.currentSource.stop(); } catch (error) { /* already stopped */ }
-		state.currentSource.disconnect();
+		const source = state.currentSource;
 		state.currentSource = null;
+		try { source.stop(); } catch (error) { /* already stopped */ }
+		source.disconnect();
 	};
 	const closeNaturalAudio = (state) => {
 		stopCurrentAudio(state);
@@ -162,7 +162,7 @@
 		state.currentBuffer = null;
 		state.currentOffset = 0;
 		state.completed = false;
-		state.suppressEnd = false;
+		state.audioDecodeChain = Promise.resolve();
 		if (state.worker) state.worker.postMessage({ type: 'cancel' });
 	};
 	const finishReading = (currentDock, token) => {
@@ -190,10 +190,7 @@
 		const offset = state.currentOffset;
 		state.currentOffset = 0;
 		source.onended = () => {
-			if (state.suppressEnd) {
-				state.suppressEnd = false;
-				return;
-			}
+			if (state.currentSource !== source) return;
 			state.currentSource = null;
 			state.currentBuffer = null;
 			playNaturalQueue(currentDock, token);
@@ -204,14 +201,13 @@
 	const handleWorkerAudio = async (currentDock, data) => {
 		const state = stateFor(currentDock);
 		if (data.requestId !== state.requestId || !state.audioContext) return;
-		try {
+		state.audioDecodeChain = state.audioDecodeChain.then(async () => {
+			if (data.requestId !== state.requestId) return;
 			const buffer = await state.audioContext.decodeAudioData(await data.audio.arrayBuffer());
 			if (data.requestId !== state.requestId) return;
 			state.audioQueue.push(buffer);
 			playNaturalQueue(currentDock, state.token);
-		} catch (error) {
-			setStatus(currentDock, '自然音色音频解码失败');
-		}
+		}).catch(() => setStatus(currentDock, '自然音色音频解码失败'));
 	};
 	const fallbackToSystem = (currentDock, reason) => {
 		const state = stateFor(currentDock);
@@ -302,15 +298,19 @@
 	};
 	const resumeReading = async (currentDock) => {
 		const state = stateFor(currentDock);
-		if (engineFor(currentDock) === 'system') speech().resume();
-		else {
-			await state.audioContext.resume();
+		try {
+			if (engineFor(currentDock) === 'system') speech().resume();
+			else {
+				await state.audioContext.resume();
+				state.status = 'playing';
+				playNaturalQueue(currentDock, state.token);
+			}
 			state.status = 'playing';
-			playNaturalQueue(currentDock, state.token);
+			setStatus(currentDock, '继续朗读');
+			refreshButtons(currentDock);
+		} catch (error) {
+			setStatus(currentDock, '无法恢复朗读，请重新播放');
 		}
-		state.status = 'playing';
-		setStatus(currentDock, '继续朗读');
-		refreshButtons(currentDock);
 	};
 	const stopReading = (currentDock, message = '朗读已停止') => {
 		const state = stateFor(currentDock);

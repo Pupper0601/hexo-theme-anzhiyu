@@ -12,15 +12,23 @@ const loadModel = async () => {
 	loading = (async () => {
 		postMessage({ type: 'status', status: 'loading', message: '正在加载自然音色模型' });
 		const { KokoroTTS } = await import(PACKAGE_URL);
-		const device = typeof navigator !== 'undefined' && navigator.gpu ? 'webgpu' : 'wasm';
-		const model = await KokoroTTS.from_pretrained(MODEL_ID, {
-			dtype: 'q8',
-			device,
-			voicePath: VOICE_PATH,
-			progress_callback: (progress) => postMessage({ type: 'progress', progress })
-		});
-		postMessage({ type: 'status', status: 'ready', device });
-		return model;
+		const devices = typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu', 'wasm'] : ['wasm'];
+		let lastError;
+		for (const device of devices) {
+			try {
+				const model = await KokoroTTS.from_pretrained(MODEL_ID, {
+					dtype: 'q8',
+					device,
+					voicePath: VOICE_PATH,
+					progress_callback: (progress) => postMessage({ type: 'progress', progress })
+				});
+				postMessage({ type: 'status', status: 'ready', device });
+				return model;
+			} catch (error) {
+				lastError = error;
+			}
+		}
+		throw lastError;
 	})();
 	try {
 		tts = await loading;

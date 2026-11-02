@@ -33,7 +33,7 @@ block content
       !=page.content
 
     if page.abbrlink
-      .article-audio-dock
+      .article-audio-dock(data-worker-src=url_for('/js/article-reader-worker.js'))
         button.article-audio-trigger(type='button' title='朗读设置' aria-label='打开朗读设置' aria-controls='article-audio-panel' aria-expanded='false')
           i.fa-solid.fa-headphones(aria-hidden='true')
         section#article-audio-panel.article-audio-panel(aria-label='文章朗读' hidden)
@@ -49,10 +49,19 @@ block content
               i.fa-solid.fa-stop(aria-hidden='true')
             span.article-audio-progress(role='status' aria-live='polite') 点击播放
           .article-audio-options
+            label.article-audio-field(for='article-audio-engine')
+              span 引擎
+              select#article-audio-engine.article-audio-engine
+                option(value='system' selected) 系统语音
+                option(value='kokoro') Kokoro 自然音色
             label.article-audio-field(for='article-audio-voice')
               span 音色
               select#article-audio-voice.article-audio-voice
-                option(value='auto' selected) 自动选择中文音色
+                optgroup(label='系统音色')
+                  option(value='auto' selected) 自动选择中文音色
+                optgroup(label='Kokoro 中文音色')
+                  option(value='female') 女声
+                  option(value='male') 男声
             label.article-audio-field(for='article-audio-rate')
               span 语速
               select#article-audio-rate.article-audio-rate

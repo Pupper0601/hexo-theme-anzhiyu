@@ -13,7 +13,8 @@
 
 	const dock = () => document.querySelector('.article-audio-dock');
 	const speech = () => window.speechSynthesis;
-	const supported = () => Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+	const systemSupported = () => Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+	const engineFor = (currentDock) => currentDock.querySelector('.article-audio-engine')?.value || 'system';
 	const stateFor = (currentDock) => {
 		if (!states.has(currentDock)) {
 			states.set(currentDock, {
@@ -23,7 +24,17 @@
 				status: 'idle',
 				token: 0,
 				voices: [],
-				sections: { fullText: '', sections: [] }
+				sections: { fullText: '', sections: [] },
+				worker: null,
+				requestId: 0,
+				audioContext: null,
+				audioQueue: [],
+				currentSource: null,
+				currentBuffer: null,
+				currentOffset: 0,
+				startedAt: 0,
+				completed: false,
+				suppressEnd: false
 			});
 		}
 		return states.get(currentDock);
@@ -49,14 +60,7 @@
 		let rest = text;
 		while (rest.length > chunkLimit) {
 			const candidate = rest.slice(0, chunkLimit);
-			const boundary = Math.max(
-				candidate.lastIndexOf('。'),
-				candidate.lastIndexOf('！'),
-				candidate.lastIndexOf('？'),
-				candidate.lastIndexOf('；'),
-				candidate.lastIndexOf('，'),
-				candidate.lastIndexOf(' ')
-			);
+			const boundary = Math.max(candidate.lastIndexOf('。'), candidate.lastIndexOf('！'), candidate.lastIndexOf('？'), candidate.lastIndexOf('；'), candidate.lastIndexOf('，'), candidate.lastIndexOf(' '));
 			const cut = boundary > chunkLimit * 0.45 ? boundary + 1 : chunkLimit;
 			chunks.push(rest.slice(0, cut).trim());
 			rest = rest.slice(cut).trim();
@@ -77,51 +81,47 @@
 		body.querySelectorAll(excludedSelector).forEach((node) => node.remove());
 		const fullText = normalize(`${title?.textContent || ''} ${body.textContent || ''}`);
 		const sections = [];
-		const headings = [...article.querySelectorAll(headingSelector)].filter((heading) =>
-			!heading.closest('header, script, style, iframe, .aplayer, .mermaid-wrap, .ai-summary, .article-audio-dock, pre, li, p, blockquote, figcaption, td, th, figure.highlight'));
+		const headings = [...article.querySelectorAll(headingSelector)].filter((heading) => !heading.closest('header, script, style, iframe, .aplayer, .mermaid-wrap, .ai-summary, .article-audio-dock, pre, li, p, blockquote, figcaption, td, th, figure.highlight'));
 		headings.forEach((heading, index) => {
 			const nextHeading = headings[index + 1];
 			const range = document.createRange();
 			range.setStartAfter(heading);
 			if (nextHeading) range.setEndBefore(nextHeading);
 			else range.setEndAfter(article);
-			const content = textFromFragment(range.cloneContents());
-			const headingText = normalize(heading.textContent || '');
-			sections.push({
-				id: heading.id,
-				text: normalize(`${headingText} ${content}`)
-			});
+			sections.push({ id: heading.id, text: normalize(`${heading.textContent || ''} ${textFromFragment(range.cloneContents())}`) });
 		});
 		return { fullText, sections };
 	};
 	const voicesFor = (currentDock) => {
 		const state = stateFor(currentDock);
-		state.voices = supported() ? speech().getVoices() : [];
+		state.voices = systemSupported() ? speech().getVoices() : [];
 		return state.voices;
 	};
 	const populateVoices = (currentDock) => {
 		const select = currentDock.querySelector('.article-audio-voice');
 		if (!select) return;
 		const previous = select.value || 'auto';
-		const voices = voicesFor(currentDock);
+		if (engineFor(currentDock) === 'kokoro') {
+			select.replaceChildren(new Option('女声', 'female'), new Option('男声', 'male'));
+			select.value = ['female', 'male'].includes(previous) ? previous : 'female';
+			return;
+		}
 		select.replaceChildren(new Option('自动选择中文音色', 'auto'));
-		const sorted = [...voices].sort((left, right) => {
+		voicesFor(currentDock).filter((voice) => voice.lang).sort((left, right) => {
 			const leftChinese = /^zh(?:-|$)/i.test(left.lang);
 			const rightChinese = /^zh(?:-|$)/i.test(right.lang);
 			return Number(rightChinese) - Number(leftChinese) || left.name.localeCompare(right.name);
-		});
-		sorted.forEach((voice) => {
-			const language = voice.lang ? ` (${voice.lang})` : '';
-			select.append(new Option(`${voice.name}${language}`, voice.voiceURI));
-		});
+		}).forEach((voice) => select.append(new Option(`${voice.name} (${voice.lang})`, voice.voiceURI)));
 		select.value = [...select.options].some((option) => option.value === previous) ? previous : 'auto';
 	};
-	const selectedVoice = (currentDock) => {
+	const selectedSystemVoice = (currentDock) => {
 		const value = currentDock.querySelector('.article-audio-voice')?.value;
 		const voices = voicesFor(currentDock);
 		if (!value || value === 'auto') return voices.find((voice) => /^zh(?:-|$)/i.test(voice.lang)) || voices[0];
 		return voices.find((voice) => voice.voiceURI === value);
 	};
+	const selectedKokoroVoice = (currentDock) => currentDock.querySelector('.article-audio-voice')?.value === 'male' ? 'zm_009' : 'zf_001';
+	const canRead = (currentDock) => engineFor(currentDock) === 'kokoro' || systemSupported();
 	const refreshButtons = (currentDock) => {
 		const state = stateFor(currentDock);
 		const article = document.querySelector('#article-container');
@@ -130,9 +130,9 @@
 		for (const button of article.querySelectorAll('.article-audio-section-button')) {
 			const selected = button.dataset.sectionIndex === String(state.activeSection);
 			const active = selected && playing;
+			const title = button.dataset.sectionTitle;
 			button.classList.toggle('is-playing', active);
 			button.setAttribute('aria-pressed', String(active));
-			const title = button.dataset.sectionTitle;
 			button.setAttribute('aria-label', `${active ? '暂停' : '播放'}${title}`);
 			button.title = `${active ? '暂停' : '播放'}${title}`;
 			button.innerHTML = icons[active ? 'pause' : 'play'];
@@ -145,19 +145,25 @@
 		panel.hidden = !open;
 		trigger.setAttribute('aria-expanded', String(open));
 		trigger.setAttribute('aria-label', open ? '关闭朗读设置' : '打开朗读设置');
-		if (open) currentDock.querySelector('.article-audio-voice')?.focus();
+		if (open) currentDock.querySelector('.article-audio-engine')?.focus();
 		if (!open && returnFocus) trigger.focus();
 	};
-	const stopReading = (currentDock, message = '朗读已停止') => {
-		const state = stateFor(currentDock);
-		state.token += 1;
-		if (supported()) speech().cancel();
-		state.activeSection = null;
-		state.chunks = [];
-		state.chunkIndex = 0;
-		state.status = 'idle';
-		setStatus(currentDock, message);
-		refreshButtons(currentDock);
+	const rateFor = (currentDock) => Number(currentDock.querySelector('.article-audio-rate')?.value || 1);
+	const stopCurrentAudio = (state) => {
+		if (!state.currentSource) return;
+		state.suppressEnd = true;
+		try { state.currentSource.stop(); } catch (error) { /* already stopped */ }
+		state.currentSource.disconnect();
+		state.currentSource = null;
+	};
+	const closeNaturalAudio = (state) => {
+		stopCurrentAudio(state);
+		state.audioQueue = [];
+		state.currentBuffer = null;
+		state.currentOffset = 0;
+		state.completed = false;
+		state.suppressEnd = false;
+		if (state.worker) state.worker.postMessage({ type: 'cancel' });
 	};
 	const finishReading = (currentDock, token) => {
 		const state = stateFor(currentDock);
@@ -167,46 +173,101 @@
 		setStatus(currentDock, '朗读完成');
 		refreshButtons(currentDock);
 	};
-	const speakNext = (currentDock, token) => {
+	const playNaturalQueue = (currentDock, token) => {
 		const state = stateFor(currentDock);
-		if (state.token !== token || state.status !== 'playing') return;
-		const chunk = state.chunks[state.chunkIndex];
-		if (!chunk) {
-			finishReading(currentDock, token);
+		if (state.token !== token || state.status !== 'playing' || state.currentSource) return;
+		if (!state.currentBuffer && state.audioQueue.length) state.currentBuffer = state.audioQueue.shift();
+		if (!state.currentBuffer) {
+			if (state.completed) finishReading(currentDock, token);
 			return;
 		}
+		const source = state.audioContext.createBufferSource();
+		source.buffer = state.currentBuffer;
+		source.playbackRate.value = rateFor(currentDock);
+		source.connect(state.audioContext.destination);
+		state.currentSource = source;
+		state.startedAt = state.audioContext.currentTime;
+		const offset = state.currentOffset;
+		state.currentOffset = 0;
+		source.onended = () => {
+			if (state.suppressEnd) {
+				state.suppressEnd = false;
+				return;
+			}
+			state.currentSource = null;
+			state.currentBuffer = null;
+			playNaturalQueue(currentDock, token);
+		};
+		source.start(0, offset);
+		setStatus(currentDock, '正在播放自然音色');
+	};
+	const handleWorkerAudio = async (currentDock, data) => {
+		const state = stateFor(currentDock);
+		if (data.requestId !== state.requestId || !state.audioContext) return;
+		try {
+			const buffer = await state.audioContext.decodeAudioData(await data.audio.arrayBuffer());
+			if (data.requestId !== state.requestId) return;
+			state.audioQueue.push(buffer);
+			playNaturalQueue(currentDock, state.token);
+		} catch (error) {
+			setStatus(currentDock, '自然音色音频解码失败');
+		}
+	};
+	const fallbackToSystem = (currentDock, reason) => {
+		const state = stateFor(currentDock);
+		const selection = state.activeSection ?? 'article';
+		const engine = currentDock.querySelector('.article-audio-engine');
+		if (engine) engine.value = 'system';
+		populateVoices(currentDock);
+		closeNaturalAudio(state);
+		state.status = 'idle';
+		setStatus(currentDock, `${reason || '自然音色不可用'}，已切换系统语音`);
+		startReading(currentDock, selection);
+	};
+	const ensureWorker = (currentDock) => {
+		const state = stateFor(currentDock);
+		if (state.worker) return state.worker;
+		const worker = new Worker(currentDock.dataset.workerSrc, { type: 'module' });
+		worker.addEventListener('message', (event) => {
+			const data = event.data || {};
+			if (data.type === 'audio') handleWorkerAudio(currentDock, data);
+			else if (data.type === 'status' || data.type === 'progress') setStatus(currentDock, data.message || '正在加载自然音色模型');
+			else if (data.type === 'complete' && data.requestId === state.requestId) {
+				state.completed = true;
+				playNaturalQueue(currentDock, state.token);
+			} else if (data.type === 'error' && (!data.requestId || data.requestId === state.requestId)) fallbackToSystem(currentDock, data.message);
+		});
+		worker.addEventListener('error', () => fallbackToSystem(currentDock, '自然音色加载失败'));
+		state.worker = worker;
+		return worker;
+	};
+	const speakSystemNext = (currentDock, token) => {
+		const state = stateFor(currentDock);
+		if (state.token !== token || state.status !== 'playing') return;
+		const text = state.chunks[state.chunkIndex];
+		if (!text) return finishReading(currentDock, token);
 		state.chunkIndex += 1;
-		const utterance = new SpeechSynthesisUtterance(chunk);
-		const voice = selectedVoice(currentDock);
+		const utterance = new SpeechSynthesisUtterance(text);
+		const voice = selectedSystemVoice(currentDock);
 		if (voice) {
 			utterance.voice = voice;
 			utterance.lang = voice.lang;
-		} else {
-			utterance.lang = 'zh-CN';
-		}
-		utterance.rate = Number(currentDock.querySelector('.article-audio-rate')?.value || 1);
-		utterance.onend = () => speakNext(currentDock, token);
+		} else utterance.lang = 'zh-CN';
+		utterance.rate = rateFor(currentDock);
+		utterance.onend = () => speakSystemNext(currentDock, token);
 		utterance.onerror = (event) => {
 			if (state.token !== token || event.error === 'canceled' || event.error === 'interrupted') return;
-			stopReading(currentDock, '朗读失败，请重试');
+			finishReading(currentDock, token);
 		};
 		setStatus(currentDock, `正在朗读 ${state.chunkIndex}/${state.chunks.length}`);
 		speech().speak(utterance);
 	};
-	const startReading = (currentDock, selection) => {
-		if (!supported()) {
-			setStatus(currentDock, '当前浏览器不支持实时朗读');
-			return;
-		}
+	const startReading = async (currentDock, selection) => {
+		if (!canRead(currentDock)) return setStatus(currentDock, '当前浏览器不支持实时朗读');
 		const state = stateFor(currentDock);
-		const text = selection === 'article'
-			? state.sections.fullText
-			: state.sections.sections[Number(selection)]?.text;
+		const text = selection === 'article' ? state.sections.fullText : state.sections.sections[Number(selection)]?.text;
 		const chunks = splitText(text || '');
-		if (!chunks.length) {
-			setStatus(currentDock, '文章没有可朗读的文字');
-			return;
-		}
+		if (!chunks.length) return setStatus(currentDock, '文章没有可朗读的文字');
 		stopReading(currentDock, '');
 		state.token += 1;
 		state.activeSection = selection;
@@ -214,31 +275,57 @@
 		state.chunkIndex = 0;
 		state.status = 'playing';
 		refreshButtons(currentDock);
-		speakNext(currentDock, state.token);
-	};
-	const toggleReading = (currentDock, selection = 'article') => {
-		if (!supported()) {
-			setStatus(currentDock, '当前浏览器不支持实时朗读');
-			return;
+		if (engineFor(currentDock) === 'system') return speakSystemNext(currentDock, state.token);
+		try {
+			state.audioContext ||= new AudioContext();
+			await state.audioContext.resume();
+			state.requestId += 1;
+			state.audioQueue = [];
+			state.currentBuffer = null;
+			state.completed = false;
+			ensureWorker(currentDock).postMessage({ type: 'speak', requestId: state.requestId, text, voice: selectedKokoroVoice(currentDock), speed: rateFor(currentDock) });
+			setStatus(currentDock, '正在准备自然音色');
+		} catch (error) {
+			fallbackToSystem(currentDock, '自然音色初始化失败');
 		}
+	};
+	const pauseReading = (currentDock) => {
 		const state = stateFor(currentDock);
-		if (state.status === 'playing' && state.activeSection === selection) {
-			speech().pause();
-			state.status = 'paused';
-			setStatus(currentDock, '朗读已暂停');
-			refreshButtons(currentDock);
-			return;
+		if (engineFor(currentDock) === 'system') speech().pause();
+		else if (state.currentSource) {
+			state.currentOffset += (state.audioContext.currentTime - state.startedAt) * rateFor(currentDock);
+			stopCurrentAudio(state);
 		}
-		if (state.status === 'paused' && state.activeSection === selection) {
-			speech().resume();
-			state.status = 'playing';
-			setStatus(currentDock, '继续朗读');
-			refreshButtons(currentDock);
-			return;
-		}
-		startReading(currentDock, selection);
+		state.status = 'paused';
+		setStatus(currentDock, '朗读已暂停');
+		refreshButtons(currentDock);
 	};
-	const addButton = (heading, index, title) => {
+	const resumeReading = async (currentDock) => {
+		const state = stateFor(currentDock);
+		if (engineFor(currentDock) === 'system') speech().resume();
+		else {
+			await state.audioContext.resume();
+			state.status = 'playing';
+			playNaturalQueue(currentDock, state.token);
+		}
+		state.status = 'playing';
+		setStatus(currentDock, '继续朗读');
+		refreshButtons(currentDock);
+	};
+	const stopReading = (currentDock, message = '朗读已停止') => {
+		const state = stateFor(currentDock);
+		state.token += 1;
+		if (systemSupported()) speech().cancel();
+		if (state.worker) state.worker.postMessage({ type: 'cancel' });
+		closeNaturalAudio(state);
+		state.activeSection = null;
+		state.chunks = [];
+		state.chunkIndex = 0;
+		state.status = 'idle';
+		setStatus(currentDock, message);
+		refreshButtons(currentDock);
+	};
+	const addButton = (heading, index, title, currentDock) => {
 		if (heading.querySelector('.article-audio-section-button')) return;
 		const button = document.createElement('button');
 		button.type = 'button';
@@ -246,7 +333,7 @@
 		button.dataset.sectionIndex = String(index);
 		button.dataset.headingId = heading.id;
 		button.dataset.sectionTitle = title;
-		button.disabled = !supported();
+		button.disabled = !canRead(currentDock);
 		button.setAttribute('aria-label', `播放${title}`);
 		button.setAttribute('aria-pressed', 'false');
 		button.title = `播放${title}`;
@@ -260,15 +347,15 @@
 		const state = stateFor(currentDock);
 		state.sections = collectSections(article);
 		const title = article.querySelector('#CrawlerTitle');
-		if (title) addButton(title, 'article', '整篇文章');
+		if (title) addButton(title, 'article', '整篇文章', currentDock);
 		let index = 0;
 		for (const heading of article.querySelectorAll(headingSelector)) {
 			if (heading.closest('header, script, style, iframe, .aplayer, .mermaid-wrap, .ai-summary, .article-audio-dock, .headerlink, pre, li, p, blockquote, figcaption, td, th, figure.highlight')) continue;
-			addButton(heading, index, `「${normalize(heading.textContent || '')}」`);
+			addButton(heading, index, `「${normalize(heading.textContent || '')}」`, currentDock);
 			index += 1;
 		}
 		populateVoices(currentDock);
-		if (!supported()) setStatus(currentDock, '当前浏览器不支持实时朗读');
+		if (!canRead(currentDock)) setStatus(currentDock, '当前浏览器不支持实时朗读');
 		refreshButtons(currentDock);
 	};
 
@@ -277,11 +364,17 @@
 		if (!currentDock) return;
 		const sectionButton = event.target.closest('.article-audio-section-button');
 		if (sectionButton) {
-			toggleReading(currentDock, sectionButton.dataset.sectionIndex);
+			const state = stateFor(currentDock);
+			if (state.status === 'playing' && state.activeSection === sectionButton.dataset.sectionIndex) pauseReading(currentDock);
+			else if (state.status === 'paused' && state.activeSection === sectionButton.dataset.sectionIndex) resumeReading(currentDock);
+			else startReading(currentDock, sectionButton.dataset.sectionIndex);
 			return;
 		}
 		if (event.target.closest('.article-audio-play') && currentDock.contains(event.target)) {
-			toggleReading(currentDock);
+			const state = stateFor(currentDock);
+			if (state.status === 'playing') pauseReading(currentDock);
+			else if (state.status === 'paused') resumeReading(currentDock);
+			else startReading(currentDock, 'article');
 			return;
 		}
 		if (event.target.closest('.article-audio-stop') && currentDock.contains(event.target)) {
@@ -308,19 +401,22 @@
 		const currentDock = dock();
 		if (!currentDock || !currentDock.contains(event.target)) return;
 		const state = stateFor(currentDock);
+		if (event.target.matches('.article-audio-engine')) {
+			if (state.status !== 'idle') stopReading(currentDock, '');
+			populateVoices(currentDock);
+			return;
+		}
 		if (event.target.matches('.article-audio-voice')) {
 			if (state.status !== 'idle') startReading(currentDock, state.activeSection ?? 'article');
 			else setStatus(currentDock, '已切换朗读音色');
 			return;
 		}
-		if (event.target.matches('.article-audio-rate') && state.status !== 'idle') {
-			startReading(currentDock, state.activeSection ?? 'article');
-		}
+		if (event.target.matches('.article-audio-rate') && state.status !== 'idle') startReading(currentDock, state.activeSection ?? 'article');
 	});
-	if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = () => {
+	if (window.speechSynthesis) window.speechSynthesis.addEventListener('voiceschanged', () => {
 		const currentDock = dock();
-		if (currentDock) populateVoices(currentDock);
-	};
+		if (currentDock && engineFor(currentDock) === 'system') populateVoices(currentDock);
+	});
 	document.addEventListener('pjax:send', () => {
 		const currentDock = dock();
 		if (currentDock) stopReading(currentDock, '');

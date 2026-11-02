@@ -42,13 +42,17 @@ block content
             span 听文章
             button.article-audio-close(type='button' title='关闭播放器' aria-label='关闭播放器')
               i.fa-solid.fa-xmark(aria-hidden='true')
-          audio.article-audio-media(controls preload='none' src=url_for('/audio/posts/' + page.abbrlink + '.mp3') data-female-src=url_for('/audio/posts/' + page.abbrlink + '.mp3') data-male-src=url_for('/audio/posts/' + page.abbrlink + '-male.mp3') data-female-chapters-src=url_for('/audio/posts/' + page.abbrlink + '.chapters.json') data-male-chapters-src=url_for('/audio/posts/' + page.abbrlink + '-male.chapters.json') aria-label='文章音频')
+          .article-audio-media(role='group' aria-label='文章朗读控制')
+            button.article-audio-play(type='button' aria-label='开始朗读')
+              i.fa-solid.fa-play(aria-hidden='true')
+            button.article-audio-stop(type='button' aria-label='停止朗读' title='停止朗读')
+              i.fa-solid.fa-stop(aria-hidden='true')
+            span.article-audio-progress(role='status' aria-live='polite') 点击播放
           .article-audio-options
             label.article-audio-field(for='article-audio-voice')
               span 音色
               select#article-audio-voice.article-audio-voice
-                option(value='female' selected) 女声
-                option(value='male') 男声
+                option(value='auto' selected) 自动选择中文音色
             label.article-audio-field(for='article-audio-rate')
               span 语速
               select#article-audio-rate.article-audio-rate

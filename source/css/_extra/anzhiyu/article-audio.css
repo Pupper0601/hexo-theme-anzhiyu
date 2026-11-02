@@ -79,9 +79,41 @@
 }
 
 .article-audio-media {
-	display: block;
-	width: 100%;
-	height: 42px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.article-audio-play,
+.article-audio-stop {
+	display: grid;
+	place-items: center;
+	flex: 0 0 40px;
+	width: 40px;
+	height: 40px;
+	border: var(--style-border);
+	border-radius: 6px;
+	background: var(--anzhiyu-card-bg);
+	color: var(--anzhiyu-theme);
+	cursor: pointer;
+}
+
+.article-audio-play {
+	border-color: var(--anzhiyu-theme);
+	background: var(--anzhiyu-theme);
+	color: var(--anzhiyu-white, #fff);
+}
+
+.article-audio-play:hover,
+.article-audio-stop:hover {
+	background: var(--anzhiyu-theme-deep);
+	color: var(--anzhiyu-white, #fff);
+}
+
+.article-audio-progress {
+	min-width: 0;
+	font-size: 12px;
+	line-height: 1.5;
 }
 
 .article-audio-options {
@@ -110,6 +142,8 @@
 }
 
 .article-audio-trigger:focus-visible,
+.article-audio-play:focus-visible,
+.article-audio-stop:focus-visible,
 .article-audio-close:focus-visible,
 .article-audio-field select:focus-visible {
 	outline: 2px solid var(--anzhiyu-theme);
@@ -144,11 +178,9 @@
 	transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
 }
 
-#article-container .article-audio-section-button svg {
+#article-container .article-audio-section-button i {
 	display: block;
-	width: 14px;
-	height: 18px;
-	fill: currentColor;
+	font-size: 14px;
 }
 
 #article-container .article-audio-section-button:hover,
@@ -189,6 +221,8 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.article-audio-trigger,
+	.article-audio-play,
+	.article-audio-stop,
 	#article-container .article-audio-section-button {
 		transition: none;
 	}

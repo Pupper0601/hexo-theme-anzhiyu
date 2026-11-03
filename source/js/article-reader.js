@@ -45,6 +45,10 @@
 		if (status) status.textContent = message;
 		if (progress && message) progress.textContent = message;
 	};
+	const formatBytes = (value) => {
+		if (!Number.isFinite(value) || value < 0) return '';
+		return `${(value / 1024 / 1024).toFixed(value >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
+	};
 	const setPlayButton = (currentDock, playing) => {
 		const button = currentDock?.querySelector('.article-audio-play');
 		if (!button) return;
@@ -211,14 +215,15 @@
 	};
 	const fallbackToSystem = (currentDock, reason) => {
 		const state = stateFor(currentDock);
+		if (state.status === 'idle') return;
 		const selection = state.activeSection ?? 'article';
 		const engine = currentDock.querySelector('.article-audio-engine');
 		if (engine) engine.value = 'system';
 		populateVoices(currentDock);
 		closeNaturalAudio(state);
 		state.status = 'idle';
-		setStatus(currentDock, `${reason || '自然音色不可用'}，已切换系统语音`);
 		startReading(currentDock, selection);
+		setStatus(currentDock, `${reason || '自然音色不可用'}，当前使用系统语音`);
 	};
 	const ensureWorker = (currentDock) => {
 		const state = stateFor(currentDock);
@@ -227,7 +232,20 @@
 		worker.addEventListener('message', (event) => {
 			const data = event.data || {};
 			if (data.type === 'audio') handleWorkerAudio(currentDock, data);
-			else if (data.type === 'status' || data.type === 'progress') setStatus(currentDock, data.message || '正在加载自然音色模型');
+			else if (data.type === 'status') setStatus(currentDock, data.message || '正在准备自然音色');
+			else if (data.type === 'progress') {
+				const file = data.file?.split('/').pop() || '自然音色模型';
+				const total = formatBytes(data.total);
+				const loaded = formatBytes(data.loaded);
+				const numericPercent = Number(data.percent);
+				const percentValue = Number.isFinite(numericPercent)
+					? numericPercent <= 1 ? numericPercent * 100 : numericPercent
+					: null;
+				const percent = percentValue === null ? '' : ` ${Math.floor(percentValue)}%`;
+				setStatus(currentDock, total && loaded
+					? `正在下载 ${file}：${loaded} / ${total}${percent}`
+					: `正在加载 ${file}${percent}`);
+			}
 			else if (data.type === 'complete' && data.requestId === state.requestId) {
 				state.completed = true;
 				playNaturalQueue(currentDock, state.token);
@@ -280,7 +298,7 @@
 			state.currentBuffer = null;
 			state.completed = false;
 			ensureWorker(currentDock).postMessage({ type: 'speak', requestId: state.requestId, text, voice: selectedKokoroVoice(currentDock), speed: rateFor(currentDock) });
-			setStatus(currentDock, '正在准备自然音色');
+			setStatus(currentDock, '首次使用需下载约 127 MB 模型，请保持页面打开');
 		} catch (error) {
 			fallbackToSystem(currentDock, '自然音色初始化失败');
 		}
@@ -315,6 +333,7 @@
 	const stopReading = (currentDock, message = '朗读已停止') => {
 		const state = stateFor(currentDock);
 		state.token += 1;
+		state.requestId += 1;
 		if (systemSupported()) speech().cancel();
 		if (state.worker) state.worker.postMessage({ type: 'cancel' });
 		closeNaturalAudio(state);

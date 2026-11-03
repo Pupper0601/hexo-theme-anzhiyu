@@ -1,4 +1,4 @@
-const PACKAGE_URL = 'https://cdn.jsdelivr.net/npm/@uzen/kokoro-js@1.2.4/+esm';
+const PACKAGE_URL = 'https://cdn.jsdelivr.net/npm/@uzen/kokoro-js@1.2.4/dist/kokoro.web.js';
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.1-zh-ONNX';
 const VOICE_PATH = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/main/voices';
 
@@ -20,9 +20,16 @@ const loadModel = async () => {
 					dtype: 'q8',
 					device,
 					voicePath: VOICE_PATH,
-					progress_callback: (progress) => postMessage({ type: 'progress', progress })
+					progress_callback: (progress) => postMessage({
+						type: 'progress',
+						file: progress.file,
+						status: progress.status,
+						loaded: progress.loaded,
+						total: progress.total,
+						percent: progress.progress
+					})
 				});
-				postMessage({ type: 'status', status: 'ready', device });
+				postMessage({ type: 'status', status: 'ready', device, message: `自然音色模型已就绪（${device}）` });
 				return model;
 			} catch (error) {
 				lastError = error;

@@ -1,0 +1,39 @@
+#article-container[data-progressive-post] .progressive-post-chunk {
+		min-height: 8rem;
+		margin: 1.5rem 0;
+		border: 1px dashed var(--anzhiyu-theme-op);
+		border-radius: 0.75rem;
+		display: grid;
+		place-items: center;
+		color: var(--anzhiyu-secondtext);
+		background: var(--anzhiyu-card-bg);
+	}
+
+#article-container[data-progressive-post] .progressive-post-chunk[aria-busy='true'] span {
+		animation: progressive-post-pulse 1.5s ease-in-out infinite;
+}
+
+#article-container[data-progressive-post] .progressive-post-chunk[data-progressive-state='error'] {
+		border-color: var(--anzhiyu-red);
+	}
+
+#article-container[data-progressive-post] .progressive-post-retry {
+		padding: 0.5rem 1rem;
+		border: 0;
+		border-radius: 0.5rem;
+		color: var(--anzhiyu-white);
+		background: var(--anzhiyu-main);
+		cursor: pointer;
+}
+
+@keyframes progressive-post-pulse {
+		50% {
+			opacity: 0.45;
+		}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#article-container[data-progressive-post] .progressive-post-chunk[aria-busy='true'] span {
+		animation: none;
+	}
+}

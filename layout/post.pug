@@ -7,7 +7,8 @@ block content
     if theme.post_head_ai_description
       include includes/anzhiyu/ai-info.pug
     - let url = page.copyright_url || page.permalink
-    article#article-container.post-content(itemscope itemtype=url_for(url))
+    - let articleContent = page.progressive_enabled ? page.progressive_initial_content : page.content
+    article#article-container.post-content(itemscope itemtype=url_for(url) data-progressive-post=(page.progressive_enabled ? 'true' : false))
       header
         if (theme.post_meta.post.categories && page.categories && page.categories.data.length > 0)
           each item, index in page.categories.data
@@ -30,7 +31,10 @@ block content
       if page.summary && theme.ai_summary.enable 
         include includes/post/post-summary.pug
 
-      !=page.content
+      !=articleContent
+
+    if page.progressive_enabled
+      script(src=url_for('/js/progressive-post.js'))
 
     if page.abbrlink
       .article-audio-dock(data-worker-src=url_for('/js/article-reader-worker.js'))

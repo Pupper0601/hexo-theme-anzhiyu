@@ -228,7 +228,7 @@ document.addEventListener("DOMContentLoaded", function () {
    * 代码
    * 只适用于Hexo默认的代码渲染
    */
-  const addHighlightTool = function () {
+  const addHighlightTool = function (root = document) {
     const highLight = GLOBAL_CONFIG.highlight;
     if (!highLight) return;
 
@@ -237,8 +237,8 @@ document.addEventListener("DOMContentLoaded", function () {
     const isShowTool = highlightCopy || highlightLang || isHighlightShrink !== undefined;
     const $figureHighlight =
       plugin === "highlight.js"
-        ? document.querySelectorAll("figure.highlight")
-        : document.querySelectorAll('pre[class*="language-"]');
+        ? root.querySelectorAll("figure.highlight")
+        : root.querySelectorAll('pre[class*="language-"]');
 
     if (!((isShowTool || highlightHeightLimit) && $figureHighlight.length)) return;
 
@@ -358,8 +358,8 @@ document.addEventListener("DOMContentLoaded", function () {
   /**
    * PhotoFigcaption
    */
-  function addPhotoFigcaption() {
-    document.querySelectorAll("#article-container img").forEach(function (item) {
+  function addPhotoFigcaption(root = document) {
+    root.querySelectorAll("#article-container img, .progressive-post-loaded img").forEach(function (item) {
       const parentEle = item.parentNode;
       const altValue = item.title || item.alt;
       if (altValue && !parentEle.parentNode.classList.contains("justified-gallery")) {
@@ -374,8 +374,8 @@ document.addEventListener("DOMContentLoaded", function () {
   /**
    * Lightbox
    */
-  const runLightbox = () => {
-    anzhiyu.loadLightbox(document.querySelectorAll("#article-container img:not(.no-lightbox)"));
+  const runLightbox = (root = document) => {
+    anzhiyu.loadLightbox(root.querySelectorAll("#article-container img:not(.no-lightbox), .progressive-post-loaded img:not(.no-lightbox)"));
   };
 
   /**
@@ -998,8 +998,8 @@ document.addEventListener("DOMContentLoaded", function () {
   /**
    * table overflow
    */
-  const addTableWrap = () => {
-    const $table = document.querySelectorAll("#article-container table");
+  const addTableWrap = (root = document) => {
+    const $table = root.querySelectorAll("#article-container table, .progressive-post-loaded table");
     if (!$table.length) return;
 
     $table.forEach(item => {
@@ -1012,8 +1012,8 @@ document.addEventListener("DOMContentLoaded", function () {
   /**
    * tag-hide
    */
-  const clickFnOfTagHide = () => {
-    const hideButtons = document.querySelectorAll("#article-container .hide-button");
+  const clickFnOfTagHide = (root = document) => {
+    const hideButtons = root.querySelectorAll("#article-container .hide-button, .progressive-post-loaded .hide-button");
     if (!hideButtons.length) return;
     const handleClick = function (e) {
       const $this = this;
@@ -1027,8 +1027,8 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   };
 
-  const tabsFn = () => {
-    const navTabsElement = document.querySelectorAll("#article-container .tabs");
+  const tabsFn = (root = document) => {
+    const navTabsElement = root.querySelectorAll("#article-container .tabs, .progressive-post-loaded .tabs");
     if (!navTabsElement.length) return;
 
     const removeAndAddActiveClass = (elements, detect) => {
@@ -1789,6 +1789,18 @@ document.addEventListener("DOMContentLoaded", function () {
     // 51la统计&灵雀统计
     GLOBAL_CONFIG.LA51 && statistics51aInit();
   };
+
+  document.addEventListener('anzhiyu:progressive-content-loaded', event => {
+    const root = event.detail?.container;
+    if (!root) return;
+
+    addHighlightTool(root);
+    GLOBAL_CONFIG.isPhotoFigcaption && addPhotoFigcaption(root);
+    runLightbox(root);
+    addTableWrap(root);
+    clickFnOfTagHide(root);
+    tabsFn(root);
+  });
 
   window.refreshFn = function () {
     initAdjust();

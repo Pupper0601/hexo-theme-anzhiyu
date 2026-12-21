@@ -1120,12 +1120,71 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   };
 
+  const observeProgressiveImages = () => {
+    const images = document.querySelectorAll("img[data-lazy-placeholder][data-lazy-src]");
+    if (!images.length) return;
+
+    const loadImage = image => {
+      if (image.dataset.lazyImageState) return;
+      const original = image.dataset.lazySrc;
+      const thumbnail = image.dataset.lazyPlaceholder;
+      if (!original || !thumbnail) return;
+
+      image.dataset.lazyImageState = "loading";
+      const showOriginal = () => {
+        image.src = original;
+        image.removeAttribute("data-lazy-src");
+        image.removeAttribute("data-lazy-placeholder");
+        image.dataset.lazyImageState = "loaded";
+        image.classList.remove("lazy-image-thumb");
+        image.classList.add("lazy-image-loaded");
+      };
+      const loadOriginal = () => {
+        const originalImage = new Image();
+        originalImage.decoding = "async";
+        originalImage.onload = showOriginal;
+        originalImage.onerror = () => {
+          image.src = original;
+          image.dataset.lazyImageState = "error";
+        };
+        originalImage.src = original;
+      };
+      const thumbnailImage = new Image();
+      thumbnailImage.onload = () => {
+        image.src = thumbnail;
+        image.classList.add("lazy-image-thumb");
+        loadOriginal();
+      };
+      thumbnailImage.onerror = loadOriginal;
+      thumbnailImage.src = thumbnail;
+    };
+
+    if (!("IntersectionObserver" in window)) {
+      images.forEach(loadImage);
+      return;
+    }
+
+    window.progressiveImageObserver = window.progressiveImageObserver || new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          loadImage(entry.target);
+          window.progressiveImageObserver.unobserve(entry.target);
+        }
+      });
+    }, { rootMargin: "200px 0px", threshold: 0 });
+
+    images.forEach(image => window.progressiveImageObserver.observe(image));
+  };
+
+  window.progressiveImageLazyLoad = { update: observeProgressiveImages };
+
   const lazyloadImg = () => {
     window.lazyLoadInstance = new LazyLoad({
-      elements_selector: "img",
-      threshold: 0,
+      elements_selector: "img:not([data-lazy-placeholder])",
+      threshold: 200,
       data_src: "lazy-src",
     });
+    observeProgressiveImages();
   };
 
   const relativeDate = function (selector) {
@@ -1794,6 +1853,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const root = event.detail?.container;
     if (!root) return;
 
+    window.progressiveImageLazyLoad?.update();
     addHighlightTool(root);
     GLOBAL_CONFIG.isPhotoFigcaption && addPhotoFigcaption(root);
     runLightbox(root);

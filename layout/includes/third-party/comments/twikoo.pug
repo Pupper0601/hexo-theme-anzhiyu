@@ -39,11 +39,9 @@ script.
       !{count ? 'GLOBAL_CONFIG_SITE.isPost && getCount()' : ''}
     }
 
-    if ('!{use[0]}' === 'Twikoo' || !!{lazyload}) {
-      if (!{lazyload}) anzhiyu.loadComment(document.getElementById('twikoo-wrap'), loadTwikoo)
-      else {
-        loadTwikoo()
-      }
+    if ('!{use[0]}' === 'Twikoo') {
+      if (#{lazyload}) anzhiyu.loadComment(document.getElementById('twikoo-wrap'), loadTwikoo)
+      else loadTwikoo()
     } else {
       window.loadOtherComment = loadTwikoo
     }

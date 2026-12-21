@@ -13,6 +13,7 @@ if (document.querySelector(".comment-barrage")) {
   };
   var commentInterval = null;
   var hoverOnCommentBarrage = false;
+  var commentBarrageStarted = false;
 
   document.querySelector(".comment-barrage").addEventListener("mouseenter", function () {
     hoverOnCommentBarrage = true;
@@ -146,6 +147,13 @@ if (document.querySelector(".comment-barrage")) {
     const postComment = document.getElementById("post-comment");
 
     entries.forEach(entry => {
+      if (entry.isIntersecting && !commentBarrageStarted) {
+        commentBarrageStarted = true;
+        if (localStorage.getItem("commentBarrageSwitch") !== "false") {
+          initCommentBarrage();
+        }
+      }
+
       if (postComment && commentBarrage && document.body.clientWidth > 768) {
         commentBarrage.style.bottom = entry.isIntersecting ? `-${commentBarrageConfig.maxBarrage * 200}px` : "0";
       }
@@ -154,7 +162,7 @@ if (document.querySelector(".comment-barrage")) {
   // 创建IntersectionObserver实例
   const observer = new IntersectionObserver(commentEntryCallback, {
     root: null,
-    rootMargin: "0px",
+    rootMargin: "800px",
     threshold: 0,
   });
   // 监视目标元素
@@ -162,8 +170,6 @@ if (document.querySelector(".comment-barrage")) {
   if (postCommentTarget) {
     observer.observe(postCommentTarget);
   }
-
-  initCommentBarrage();
 
   if (localStorage.getItem("commentBarrageSwitch") !== "false") {
     document.querySelector(".comment-barrage").style.display = "flex";

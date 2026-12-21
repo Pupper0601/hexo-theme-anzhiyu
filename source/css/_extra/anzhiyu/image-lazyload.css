@@ -1,0 +1,11 @@
+#article-container img.lazy-image-thumb {
+	filter: blur(12px);
+	transform: scale(1.015);
+	transition: filter 0.35s ease, opacity 0.35s ease, transform 0.35s ease;
+}
+
+#article-container img.lazy-image-loaded {
+	filter: blur(0);
+	opacity: 1;
+	transform: scale(1);
+}

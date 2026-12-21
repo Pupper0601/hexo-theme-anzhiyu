@@ -25,6 +25,8 @@ script.
     // removeEventListener scroll 
     anzhiyu.removeGlobalFnEvent('pjax')
     anzhiyu.removeGlobalFnEvent('themeChange')
+    window.progressiveImageObserver?.disconnect()
+    window.progressiveImageObserver = null
 
     document.getElementById('rightside').classList.remove('rightside-show')
     
@@ -55,6 +57,7 @@ script.
     })
 
     GLOBAL_CONFIG.islazyload && window.lazyLoadInstance.update()
+    GLOBAL_CONFIG.islazyload && window.progressiveImageLazyLoad?.update()
 
     typeof panguInit === 'function' && panguInit()
 

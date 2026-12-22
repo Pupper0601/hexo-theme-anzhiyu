@@ -2,9 +2,6 @@ div
   script(src=url_for(theme.asset.utils))
   script(src=url_for(theme.asset.main))
 
-  if theme.pjax.enable
-    script(src=url_for('/js/navigation-performance.js'))
-
   if theme.translate.enable
     script(src=url_for(theme.asset.translate))
 

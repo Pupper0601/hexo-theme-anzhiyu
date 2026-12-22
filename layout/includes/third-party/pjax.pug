@@ -21,7 +21,21 @@ script.
     scrollRestoration: false
   })
 
+  const setNavigationLoading = isLoading => {
+    document.documentElement.setAttribute('aria-busy', String(isLoading));
+
+    if (window.Pace) {
+      isLoading ? window.Pace.restart() : window.Pace.stop();
+      return;
+    }
+
+    // Full-page preloader is used when the theme is not configured for Pace.
+    const loadingBox = document.getElementById('loading-box');
+    loadingBox?.classList.toggle('loaded', !isLoading);
+  }
+
   document.addEventListener('pjax:send', function () {
+    setNavigationLoading(true)
     // removeEventListener scroll 
     anzhiyu.removeGlobalFnEvent('pjax')
     anzhiyu.removeGlobalFnEvent('themeChange')
@@ -46,6 +60,7 @@ script.
   })
 
   document.addEventListener('pjax:complete', function () {
+    setNavigationLoading(false)
     window.refreshFn()
 
     document.querySelectorAll('script[data-pjax]').forEach(item => {
@@ -74,6 +89,7 @@ script.
   })
 
   document.addEventListener('pjax:error', e => {
+    setNavigationLoading(false)
     if (e.request.status === 404) {
       pjax.loadUrl('!{url_for("/404.html")}')
     }

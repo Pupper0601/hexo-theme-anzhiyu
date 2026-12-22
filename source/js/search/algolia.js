@@ -1,4 +1,4 @@
-window.addEventListener("load", () => {
+const initAlgolia = () => {
   const $searchMask = document.getElementById("search-mask");
   const $searchDialog = document.querySelector("#algolia-search .search-dialog");
 
@@ -256,4 +256,7 @@ window.addEventListener("load", () => {
     search.on("render", () => {
       window.pjax.refresh(document.getElementById("algolia-hits"));
     });
-});
+};
+
+if (document.readyState === "loading") window.addEventListener("load", initAlgolia, { once: true });
+else initAlgolia();

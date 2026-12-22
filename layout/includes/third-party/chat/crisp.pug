@@ -2,13 +2,19 @@ script.
   (() => {
     window.$crisp = [];
     window.CRISP_WEBSITE_ID = "!{theme.crisp.website_id}";
-    (function () {
-      d = document;
-      s = d.createElement("script");
-      s.src = "https://client.crisp.chat/l.js";
-      s.async = 1;
-      d.getElementsByTagName("head")[0].appendChild(s);
-    })();
+    let crispLoading;
+    const loadCrisp = () => {
+      if (crispLoading) return crispLoading;
+      crispLoading = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://client.crisp.chat/l.js';
+        script.async = true;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
+      });
+      return crispLoading;
+    };
     $crisp.push(["safe", true])
 
     const isChatBtn = !{theme.chat_btn}
@@ -16,12 +22,14 @@ script.
 
     if (isChatBtn) {
       const open = () => {
-        $crisp.push(["do", "chat:show"])
-        $crisp.push(["do", "chat:open"])
+        loadCrisp().then(() => {
+          $crisp.push(["do", "chat:show"])
+          $crisp.push(["do", "chat:open"])
+        })
       }
 
       const close = () => {
-        $crisp.push(["do", "chat:hide"])
+        if (crispLoading) $crisp.push(["do", "chat:hide"])
       }
 
       close()
@@ -30,7 +38,7 @@ script.
       }])
 
       window.chatBtnFn = () => {
-        $crisp.is("chat:visible") ? close() : open()
+        $crisp.is && $crisp.is("chat:visible") ? close() : open()
       }
     } else if (isChatHideShow) {
       window.chatBtn = {
@@ -42,4 +50,9 @@ script.
         }
       }
     }
+
+    window.addEventListener('load', () => {
+      const schedule = () => loadCrisp().catch(() => {});
+      window.requestIdleCallback ? window.requestIdleCallback(schedule, { timeout: 4000 }) : window.setTimeout(schedule, 3000);
+    }, { once: true });
   })()

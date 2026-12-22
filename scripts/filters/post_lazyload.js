@@ -15,6 +15,7 @@ const getThumbnailUrl = source => {
   try {
     const parsed = new URL(source, hexo.config.url);
     if (!thumbnailHosts.has(parsed.hostname)) return "";
+    if (/\.svg$/i.test(parsed.pathname)) return "";
     const normalized = parsed.toString();
     return `${normalized}${normalized.includes("?") ? "&" : "?"}${thumbnailSuffix}`;
   } catch (error) {

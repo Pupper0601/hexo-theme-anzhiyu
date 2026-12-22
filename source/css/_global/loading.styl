@@ -15,6 +15,98 @@ if hexo-config('preloader')
 
   #loading-box
     user-select none
+    .loading-bg
+      position relative
+      flex-direction column
+      justify-content center
+      gap 12px
+      background radial-gradient(circle at center, rgba(255, 255, 255, .12), transparent 48%), var(--global-bg)
+      backdrop-filter blur(14px)
+    .loading-orbit
+      position absolute
+      width 180px
+      height 180px
+      border-radius 50%
+      border 1px solid var(--anzhiyu-theme-op)
+      transform translateZ(0)
+      &::before
+        position absolute
+        top -3px
+        left 50%
+        width 6px
+        height 6px
+        border-radius 50%
+        background var(--anzhiyu-main)
+        box-shadow 0 0 14px var(--anzhiyu-main)
+        content ''
+    .loading-orbit-outer
+      border-top-color var(--anzhiyu-main)
+      border-right-color transparent
+      animation loadingOrbit 2.8s linear infinite
+    .loading-orbit-inner
+      width 148px
+      height 148px
+      border-bottom-color var(--anzhiyu-secondtext)
+      border-left-color transparent
+      animation loadingOrbitReverse 2.1s linear infinite
+    .loading-core
+      position relative
+      z-index 1
+      display flex
+      flex-direction column
+      align-items center
+      gap 8px
+      color var(--font-color)
+      text-align center
+    .loading-clock
+      position relative
+      width 72px
+      height 72px
+      border 2px solid var(--anzhiyu-main)
+      border-radius 50%
+      box-shadow 0 0 24px var(--anzhiyu-theme-op), inset 0 0 18px var(--anzhiyu-theme-op)
+    .loading-clock-hand
+      position absolute
+      bottom 50%
+      left 50%
+      width 2px
+      border-radius 2px
+      background var(--font-color)
+      transform-origin bottom center
+    .loading-clock-hand-hour
+      height 18px
+      transform rotate(35deg)
+    .loading-clock-hand-minute
+      height 26px
+      transform rotate(150deg)
+    .loading-clock-dot
+      position absolute
+      top 50%
+      left 50%
+      width 6px
+      height 6px
+      border-radius 50%
+      background var(--anzhiyu-main)
+      transform translate(-50%, -50%)
+    .loading-progress
+      color var(--font-color)
+      font-size 1.35rem
+      font-weight 700
+      letter-spacing .08em
+      text-shadow 0 0 10px var(--anzhiyu-theme-op)
+    .loading-status
+      color var(--anzhiyu-secondtext)
+      font-size .8rem
+    .loading-img
+      position absolute
+      right 24px
+      bottom 24px
+      width 38px
+      height 38px
+      border-width 2px
+      opacity .45
+    .loading-image-dot
+      display none
     .loading-img
       width: 100px;
       height: 100px;
@@ -48,3 +140,15 @@ if hexo-config('preloader')
     100% {
         opacity: .4;
     }
+
+  @keyframes loadingOrbit
+    to
+      transform rotate(360deg)
+
+  @keyframes loadingOrbitReverse
+    to
+      transform rotate(-360deg)
+
+  @media (prefers-reduced-motion: reduce)
+    #loading-box .loading-orbit
+      animation none

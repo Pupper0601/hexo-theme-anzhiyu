@@ -1,21 +1,57 @@
 - loading_img = theme.preloader.avatar ? theme.preloader.avatar : theme.avatar.img
-#loading-box(onclick='document.getElementById("loading-box").classList.add("loaded")')
+#loading-box(role='status' aria-live='polite' aria-atomic='true' onclick='window.preloader?.endLoading()')
   .loading-bg
-    img.loading-img(alt="加载头像" class='nolazyload' src=url_for(loading_img))
-    .loading-image-dot
+    .loading-orbit.loading-orbit-outer(aria-hidden='true')
+    .loading-orbit.loading-orbit-inner(aria-hidden='true')
+    .loading-core
+      .loading-clock(aria-hidden='true')
+        .loading-clock-hand.loading-clock-hand-hour
+        .loading-clock-hand.loading-clock-hand-minute
+        .loading-clock-dot
+      .loading-progress 0%
+      .loading-status 页面加载中...
+    img.loading-img.nolazyload(alt='加载头像' src=url_for(loading_img))
 script.
-  const preloader = {
-    endLoading: () => {
-      document.getElementById('loading-box').classList.add("loaded");
-    },
-    initLoading: () => {
-      document.getElementById('loading-box').classList.remove("loaded")
-    }
-  }
-  window.addEventListener('load',()=> { preloader.endLoading() })
-  setTimeout(function(){preloader.endLoading();},10000)
+  (() => {
+    const loadingBox = document.getElementById('loading-box');
+    const progressElement = loadingBox?.querySelector('.loading-progress');
+    const statusElement = loadingBox?.querySelector('.loading-status');
+    let progress = 0;
+    let progressTimer;
 
-  if (!{theme.pjax && theme.pjax.enable}) {
-    document.addEventListener('pjax:send', () => { preloader.initLoading() })
-    document.addEventListener('pjax:complete', () => { preloader.endLoading() })
-  }
+    const updateProgress = value => {
+      progress = Math.max(0, Math.min(100, Math.round(value)));
+      if (progressElement) progressElement.textContent = `${progress}%`;
+    };
+
+    const preloader = {
+      endLoading: () => {
+        clearInterval(progressTimer);
+        updateProgress(100);
+        if (statusElement) statusElement.textContent = '加载完成';
+        window.setTimeout(() => loadingBox?.classList.add('loaded'), 160);
+      },
+      initLoading: () => {
+        clearInterval(progressTimer);
+        loadingBox?.classList.remove('loaded');
+        if (statusElement) statusElement.textContent = '正在打开页面';
+        updateProgress(Math.max(progress, 8));
+        progressTimer = window.setInterval(() => {
+          if (progress < 92) updateProgress(progress + (progress < 50 ? 7 : 2));
+        }, 180);
+      },
+      updateProgress
+    };
+
+    window.preloader = preloader;
+    window.addEventListener('load', preloader.endLoading, { once: true });
+    window.setTimeout(preloader.endLoading, 10000);
+
+    const bindPaceProgress = () => {
+      if (!window.Pace?.on) return false;
+      window.Pace.on('progress', value => updateProgress(value));
+      return true;
+    };
+
+    if (!bindPaceProgress()) window.setTimeout(bindPaceProgress, 0);
+  })();

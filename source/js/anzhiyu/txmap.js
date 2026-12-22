@@ -1,16 +1,27 @@
-//get请求
-$.ajax({
-  type: 'get',
-  url: 'https://apis.map.qq.com/ws/location/v1/ip',
-  data: {
-    key: 'FXQBZ-SG264-ESGUU-DM3L5-QLUMT-63B2G',
-    output: 'jsonp',
-  },
-  dataType: 'jsonp',
-  success: function (res) {
-    ipLoacation = res;
-  }
-})
+(function () {
+	let ipLoacation
+
+const loadIpLocation = () => {
+	if (!document.getElementById('welcome-info')) return
+
+	const callbackName = `txmapCallback_${Date.now()}`
+	const script = document.createElement('script')
+	const cleanup = () => {
+		clearTimeout(timeoutId)
+		script.remove()
+		delete window[callbackName]
+	}
+	const timeoutId = setTimeout(cleanup, 5000)
+
+	window[callbackName] = response => {
+		ipLoacation = response
+		cleanup()
+		showWelcome()
+	}
+	script.onerror = cleanup
+	script.src = `https://apis.map.qq.com/ws/location/v1/ip?key=FXQBZ-SG264-ESGUU-DM3L5-QLUMT-63B2G&output=jsonp&callback=${callbackName}`
+	document.head.appendChild(script)
+}
 function getDistance(e1, n1, e2, n2) {
   const R = 6371
   const { sin, cos, asin, PI, hypot } = Math
@@ -28,6 +39,7 @@ function getDistance(e1, n1, e2, n2) {
 }
 
 function showWelcome() {
+	if (!ipLoacation?.result?.location || !ipLoacation?.result?.ad_info) return
 
   let dist = getDistance(120.579222, 30.305043, ipLoacation.result.location.lng, ipLoacation.result.location.lat); //这里换成自己的经纬度
   let pos = ipLoacation.result.ad_info.nation;
@@ -244,6 +256,6 @@ function showWelcome() {
     // console.log("Pjax无法获取#welcome-info元素🙄🙄🙄")
   }
 }
-window.onload = showWelcome;
-// 如果使用了pjax在加上下面这行代码
-document.addEventListener('pjax:complete', showWelcome);
+window.addEventListener('load', loadIpLocation)
+document.addEventListener('pjax:complete', loadIpLocation)
+})()

@@ -26,13 +26,56 @@ script.
 
     if (window.Pace) {
       isLoading ? window.Pace.restart() : window.Pace.stop();
-      return;
     }
 
-    // Full-page preloader is used when the theme is not configured for Pace.
-    const loadingBox = document.getElementById('loading-box');
-    loadingBox?.classList.toggle('loaded', !isLoading);
+    if (window.preloader) {
+      isLoading ? window.preloader.initLoading() : window.preloader.endLoading();
+    }
   }
+
+  let immediateNavigation = null;
+
+  const getImmediateNavigationUrl = link => {
+    if (!(link instanceof HTMLAnchorElement) || link.target && link.target !== '_self' || link.hasAttribute('download')) return null;
+    if (link.dataset.pjaxState === 'external') return null;
+
+    try {
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin || url.href === window.location.href) return null;
+      return url;
+    } catch (error) {
+      return null;
+    }
+  };
+
+  document.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.('a');
+    const url = getImmediateNavigationUrl(link);
+    if (!url) return;
+
+    const originalPushState = window.history.pushState;
+    const previousUrl = window.location.href;
+    const previousState = window.history.state;
+    originalPushState.call(window.history, { ...(previousState || {}), url: url.href }, document.title, url.href);
+    immediateNavigation = { originalPushState, previousState, previousUrl, url: url.href };
+    window.history.pushState = function (state, title, nextUrl) {
+      if (immediateNavigation && new URL(nextUrl, window.location.href).href === immediateNavigation.url) {
+        window.history.pushState = immediateNavigation.originalPushState;
+        window.history.replaceState(state, title, nextUrl);
+        return;
+      }
+      return immediateNavigation.originalPushState.apply(window.history, arguments);
+    };
+    setNavigationLoading(true);
+  }, true);
+
+  const clearImmediateNavigation = restoreUrl => {
+    if (!immediateNavigation) return;
+    window.history.pushState = immediateNavigation.originalPushState;
+    if (restoreUrl) window.history.replaceState(immediateNavigation.previousState, document.title, immediateNavigation.previousUrl);
+    immediateNavigation = null;
+  };
 
   document.addEventListener('pjax:send', function () {
     setNavigationLoading(true)
@@ -60,6 +103,7 @@ script.
   })
 
   document.addEventListener('pjax:complete', function () {
+    clearImmediateNavigation(false)
     setNavigationLoading(false)
     window.refreshFn()
 
@@ -89,6 +133,7 @@ script.
   })
 
   document.addEventListener('pjax:error', e => {
+    clearImmediateNavigation(true)
     setNavigationLoading(false)
     if (e.request.status === 404) {
       pjax.loadUrl('!{url_for("/404.html")}')

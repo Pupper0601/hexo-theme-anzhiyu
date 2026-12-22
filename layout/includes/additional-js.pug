@@ -3,7 +3,28 @@ div
   script(src=url_for(theme.asset.main))
 
   if theme.translate.enable
-    script(src=url_for(theme.asset.translate))
+    script.
+      (() => {
+        let translateLoading;
+        const loadTranslate = () => {
+          if (translateLoading) return translateLoading;
+          translateLoading = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = '!{url_for(theme.asset.translate)}';
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+          });
+          return translateLoading;
+        };
+        document.addEventListener('click', event => {
+          const trigger = event.target.closest?.('#translateLink, #menu-translate');
+          if (!trigger || window.translateFn) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          loadTranslate().then(() => trigger.click()).catch(error => console.error('翻译资源加载失败:', error));
+        }, true);
+      })();
 
   if theme.medium_zoom
     script(src=url_for(theme.asset.medium_zoom))
@@ -43,9 +64,37 @@ div
 
   //- search
   if theme.algolia_search.enable
-    script(src=url_for(theme.asset.algolia_search))
-    script(src=url_for(theme.asset.instantsearch))
-    script(src=url_for(theme.asset.algolia_js))
+    script.
+      (() => {
+        let algoliaLoading;
+        const loadScript = src => new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = src;
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+        const loadAlgolia = () => {
+          if (algoliaLoading) return algoliaLoading;
+          algoliaLoading = loadScript('!{url_for(theme.asset.algolia_search)}')
+            .then(() => loadScript('!{url_for(theme.asset.instantsearch)}'))
+            .then(() => loadScript('!{url_for(theme.asset.algolia_js)}'));
+          return algoliaLoading;
+        };
+        const searchTrigger = document.querySelector('#search-button > .search');
+        if (!searchTrigger) return;
+        const loadOnFirstSearch = event => {
+          if (window.anzhiyuAlgoliaReady) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          loadAlgolia().then(() => {
+            window.anzhiyuAlgoliaReady = true;
+            searchTrigger.removeEventListener('click', loadOnFirstSearch, true);
+            searchTrigger.click();
+          }).catch(error => console.error('Algolia 搜索资源加载失败:', error));
+        };
+        searchTrigger.addEventListener('click', loadOnFirstSearch, true);
+      })();
   else if theme.local_search.enable
     script(src=url_for(theme.asset.local_search))
 
@@ -101,7 +150,28 @@ div
   script(src='https://cdn.cbd.int/qrcodejs@1.0.0/qrcode.min.js')
   //- 右键菜单
   if (theme.rightClickMenu && theme.rightClickMenu.enable)
-    script(src=url_for(theme.asset.right_click_menu_js))
+    script.
+      (() => {
+        let rightMenuLoading;
+        const loadRightMenu = () => {
+          if (rightMenuLoading) return rightMenuLoading;
+          rightMenuLoading = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = '!{url_for(theme.asset.right_click_menu_js)}';
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+          });
+          return rightMenuLoading;
+        };
+        document.addEventListener('contextmenu', event => {
+          if (window.rm) return;
+          event.preventDefault();
+          const target = event.target;
+          const detail = { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY };
+          loadRightMenu().then(() => target.dispatchEvent(new MouseEvent('contextmenu', detail))).catch(error => console.error('右键菜单资源加载失败:', error));
+        }, true);
+      })();
 
   //- iconfont依赖
   link(rel="stylesheet" href=url_for(theme.asset.ali_iconfont_css))
@@ -124,7 +194,22 @@ div
     != partial("includes/third-party/pjax", {}, { cache: true })
 
   if theme.busuanzi.site_uv || theme.busuanzi.site_pv || theme.busuanzi.page_pv
-    script(async data-pjax src= theme.asset.busuanzi || '//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js')
+    script.
+      (() => {
+        const loadBusuanzi = () => {
+          if (window.busuanzi) return;
+          const script = document.createElement('script');
+          script.async = true;
+          script.dataset.pjax = '';
+          script.src = '!{theme.asset.busuanzi || "//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"}';
+          script.onerror = () => {
+            document.querySelectorAll('[id^="busuanzi_value_"]').forEach(item => { item.textContent = '--'; });
+          };
+          document.head.appendChild(script);
+        };
+        const schedule = () => window.requestIdleCallback ? window.requestIdleCallback(loadBusuanzi, { timeout: 2500 }) : window.setTimeout(loadBusuanzi, 1500);
+        window.addEventListener('load', schedule, { once: true });
+      })();
   if theme.accesskey.enable
     script(charset="UTF-8" src=url_for(theme.asset.accesskey_js))
 

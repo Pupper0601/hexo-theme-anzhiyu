@@ -10,6 +10,9 @@ html(lang=config.language data-theme=theme.display_mode class=htmlClassHideAside
   body(data-type="anzhiyu")
     #web_bg
     #an_music_bg
+    #pjax-loading(role="status" aria-live="polite" aria-atomic="true")
+      .pjax-loading-spinner(aria-hidden="true")
+      span 页面加载中...
     if theme.preloader.enable
       !=partial('includes/loading/index', {}, {cache: true})
     if (theme.mourn.enable && is_home_first_page())

@@ -1,16 +1,12 @@
-- loading_img = theme.preloader.avatar ? theme.preloader.avatar : theme.avatar.img
-#loading-box(role='status' aria-live='polite' aria-atomic='true' onclick='window.preloader?.endLoading()')
+#loading-box(role='status' aria-live='polite' aria-atomic='true')
   .loading-bg
     .loading-orbit.loading-orbit-outer(aria-hidden='true')
     .loading-orbit.loading-orbit-inner(aria-hidden='true')
     .loading-core
-      .loading-clock(aria-hidden='true')
-        .loading-clock-hand.loading-clock-hand-hour
-        .loading-clock-hand.loading-clock-hand-minute
-        .loading-clock-dot
-      .loading-progress 0%
+      .loading-dial(aria-hidden='true')
+        .loading-dial-ring
+        .loading-progress 0%
       .loading-status 页面加载中...
-    img.loading-img.nolazyload(alt='加载头像' src=url_for(loading_img))
 script.
   (() => {
     const loadingBox = document.getElementById('loading-box');
@@ -18,6 +14,7 @@ script.
     const statusElement = loadingBox?.querySelector('.loading-status');
     let progress = 0;
     let progressTimer;
+    let finishTimer;
 
     const updateProgress = value => {
       progress = Math.max(0, Math.min(100, Math.round(value)));
@@ -27,15 +24,18 @@ script.
     const preloader = {
       endLoading: () => {
         clearInterval(progressTimer);
+        clearTimeout(finishTimer);
         updateProgress(100);
         if (statusElement) statusElement.textContent = '加载完成';
-        window.setTimeout(() => loadingBox?.classList.add('loaded'), 160);
+        finishTimer = window.setTimeout(() => loadingBox?.classList.add('loaded'), 220);
       },
       initLoading: () => {
         clearInterval(progressTimer);
+        clearTimeout(finishTimer);
         loadingBox?.classList.remove('loaded');
+        progress = 8;
         if (statusElement) statusElement.textContent = '正在打开页面';
-        updateProgress(Math.max(progress, 8));
+        updateProgress(progress);
         progressTimer = window.setInterval(() => {
           if (progress < 92) updateProgress(progress + (progress < 50 ? 7 : 2));
         }, 180);

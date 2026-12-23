@@ -34,6 +34,7 @@ script.
   }
 
   let immediateNavigation = null;
+  let navigationFallbackTimer;
 
   const getImmediateNavigationUrl = link => {
     if (!(link instanceof HTMLAnchorElement) || link.target && link.target !== '_self' || link.hasAttribute('download')) return null;
@@ -59,6 +60,13 @@ script.
     const previousState = window.history.state;
     originalPushState.call(window.history, { ...(previousState || {}), url: url.href }, document.title, url.href);
     immediateNavigation = { originalPushState, previousState, previousUrl, url: url.href };
+    clearTimeout(navigationFallbackTimer);
+    navigationFallbackTimer = window.setTimeout(() => {
+      if (!immediateNavigation) return;
+      const fallbackUrl = immediateNavigation.url;
+      clearImmediateNavigation(true);
+      window.location.assign(fallbackUrl);
+    }, 2800);
     window.history.pushState = function (state, title, nextUrl) {
       if (immediateNavigation && new URL(nextUrl, window.location.href).href === immediateNavigation.url) {
         window.history.pushState = immediateNavigation.originalPushState;
@@ -71,11 +79,62 @@ script.
   }, true);
 
   const clearImmediateNavigation = restoreUrl => {
+    clearTimeout(navigationFallbackTimer);
     if (!immediateNavigation) return;
     window.history.pushState = immediateNavigation.originalPushState;
     if (restoreUrl) window.history.replaceState(immediateNavigation.previousState, document.title, immediateNavigation.previousUrl);
     immediateNavigation = null;
   };
+
+  const prefetchedNavigationUrls = new Set();
+  let navigationPrefetchCount = 0;
+  let navigationPrefetchTimer;
+  const loadedPjaxScripts = new Set(
+    Array.from(document.querySelectorAll('script[data-pjax][src]')).map(script => script.src)
+  );
+
+  const isPrefetchableNavigationUrl = url =>
+    /\/posts\/[^/]+\.html$/.test(url.pathname) || /^\/(?:page\/\d+\/)?$/.test(url.pathname);
+
+  const prefetchNavigation = url => {
+    if (!url || prefetchedNavigationUrls.has(url.href) || navigationPrefetchCount >= 6) return;
+    const prefetch = document.createElement('link');
+    prefetch.rel = 'prefetch';
+    prefetch.as = 'document';
+    prefetch.href = url.href;
+    document.head.appendChild(prefetch);
+    prefetchedNavigationUrls.add(url.href);
+    navigationPrefetchCount += 1;
+  };
+
+  const schedulePaginationPrefetch = () => {
+    const nextLink = document.querySelector('#pagination a[rel="next"]');
+    const url = getImmediateNavigationUrl(nextLink);
+    if (!url || !isPrefetchableNavigationUrl(url)) return;
+    window.setTimeout(() => prefetchNavigation(url), 320);
+  };
+
+  window.setTimeout(schedulePaginationPrefetch, 400);
+
+  document.addEventListener('pointerover', event => {
+    if (event.pointerType === 'touch' || navigator.connection?.saveData || navigator.connection?.effectiveType === '2g') return;
+    const link = event.target.closest?.('a');
+    const url = getImmediateNavigationUrl(link);
+    if (!url || !isPrefetchableNavigationUrl(url) || prefetchedNavigationUrls.has(url.href) || navigationPrefetchCount >= 6) return;
+    if (link.contains(event.relatedTarget)) return;
+
+    clearTimeout(navigationPrefetchTimer);
+    navigationPrefetchTimer = window.setTimeout(() => {
+      if (!link.isConnected) return;
+      prefetchNavigation(url);
+    }, 120);
+  }, { passive: true });
+
+  document.addEventListener('pointerout', event => {
+    if (event.pointerType === 'touch') return;
+    const link = event.target.closest?.('a');
+    if (link && !link.contains(event.relatedTarget)) clearTimeout(navigationPrefetchTimer);
+  }, { passive: true });
 
   document.addEventListener('pjax:send', function () {
     setNavigationLoading(true)
@@ -108,6 +167,12 @@ script.
     window.refreshFn()
 
     document.querySelectorAll('script[data-pjax]').forEach(item => {
+      const scriptSrc = item.src || item.getAttribute('src');
+      if (scriptSrc && loadedPjaxScripts.has(scriptSrc)) {
+        item.remove();
+        return;
+      }
+      if (scriptSrc) loadedPjaxScripts.add(scriptSrc);
       const newScript = document.createElement('script')
       const content = item.text || item.textContent || item.innerHTML || ""
       Array.from(item.attributes).forEach(attr => newScript.setAttribute(attr.name, attr.value))
@@ -130,12 +195,16 @@ script.
 
     // prismjs
     typeof Prism === 'object' && Prism.highlightAll()
+    schedulePaginationPrefetch()
   })
 
   document.addEventListener('pjax:error', e => {
+    const failedUrl = immediateNavigation?.url;
     clearImmediateNavigation(true)
     setNavigationLoading(false)
     if (e.request.status === 404) {
       pjax.loadUrl('!{url_for("/404.html")}')
+    } else if (failedUrl) {
+      window.location.assign(failedUrl)
     }
   })

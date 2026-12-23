@@ -208,7 +208,8 @@ const anzhiyu = {
         }
       });
 
-      if (!window.fancyboxRun && typeof Fancybox !== 'undefined') {
+      const bindFancybox = () => {
+        if (window.fancyboxRun || typeof Fancybox === "undefined") return;
         Fancybox.bind("[data-fancybox]", {
           Hash: false,
           Thumbs: {
@@ -216,7 +217,33 @@ const anzhiyu = {
           },
         });
         window.fancyboxRun = true;
+      };
+
+      if (typeof Fancybox !== "undefined") {
+        bindFancybox();
+        return;
       }
+
+      const loadFancybox = () => {
+        if (!window.fancyboxLoading) {
+          window.fancyboxLoading = Promise.all([
+            getCSS(GLOBAL_CONFIG.source.fancybox.css),
+            getScript(GLOBAL_CONFIG.source.fancybox.js),
+          ]).then(bindFancybox);
+        }
+        return window.fancyboxLoading;
+      };
+
+      ele.forEach(image => {
+        const link = image.closest("a[data-fancybox]");
+        if (!link || link.dataset.fancyboxLoadBound) return;
+        link.dataset.fancyboxLoadBound = "true";
+        link.addEventListener("click", event => {
+          if (window.Fancybox) return;
+          event.preventDefault();
+          loadFancybox().then(() => link.click()).catch(error => console.error("图片查看器加载失败:", error));
+        });
+      });
     }
   },
 
@@ -1028,7 +1055,7 @@ const anzhiyu = {
     if (!isNaN(pageNumber) && pageNumber >= 1 && Number.isInteger(pageNumber)) {
       // 确保页码不超过最大页码
       var targetPage = pageNumber > lastPageNumber ? lastPageNumber : pageNumber;
-      var url = "/page/" + targetPage + "/#content-inner";
+      var url = "/page/" + targetPage + "/";
       toPageButton.href = targetPage === 1 ? "/" : url;
     } else {
       toPageButton.href = "javascript:void(0);";
@@ -1163,17 +1190,36 @@ const anzhiyu = {
 
   // 创建二维码
   qrcodeCreate: function () {
-    if (document.getElementById("qrcode")) {
-      document.getElementById("qrcode").innerHTML = "";
-      var qrcode = new QRCode(document.getElementById("qrcode"), {
-        text: window.location.href,
-        width: 250,
-        height: 250,
-        colorDark: "#000",
-        colorLight: "#ffffff",
-        correctLevel: QRCode.CorrectLevel.H,
-      });
-    }
+    const container = document.getElementById("qrcode");
+    const trigger = container?.closest(".share-qrcode")?.querySelector(".share-button");
+    if (!container || !trigger || trigger.dataset.qrcodeBound) return;
+
+    trigger.dataset.qrcodeBound = "true";
+    trigger.addEventListener("click", () => {
+      const render = () => {
+        if (container.dataset.qrcodeRendered === "true") return;
+        container.innerHTML = "";
+        new QRCode(container, {
+          text: window.location.href,
+          width: 250,
+          height: 250,
+          colorDark: "#000",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.H,
+        });
+        container.dataset.qrcodeRendered = "true";
+      };
+
+      if (window.QRCode) {
+        render();
+        return;
+      }
+
+      if (!window.qrcodeLoading) {
+        window.qrcodeLoading = getScript("https://cdn.cbd.int/qrcodejs@1.0.0/qrcode.min.js");
+      }
+      window.qrcodeLoading.then(render).catch(error => console.error("二维码资源加载失败:", error));
+    });
   },
 
   // 判断是否在el内

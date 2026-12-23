@@ -33,7 +33,7 @@ else
   nav#pagination
     .pagination
       if is_home()
-        - options.format = 'page/%d/#content-inner'
+        - options.format = 'page/%d/'
       !=paginator(options)
       if is_home()
         div(class="toPageGroup")
